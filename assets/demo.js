@@ -6,7 +6,7 @@
 (() => {
   const root = document.getElementById("sim");
   if (!root) return;
-  const { shops, cars, parts, DELIVERY_FEE, formatBD, carLabel } = window.SMARTPARTS_DATA;
+  const { shops, cars, parts, DELIVERY_FEE, formatBD, carLabel, CONDITION_LABELS, CONDITION_HINTS, ETA_TEXT } = window.SMARTPARTS_DATA;
 
   const ICONS = {
     Brakes: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="6"/><path d="M9 14c6-5 12-6 18-5M38 33c-5 6-12 8-19 6" stroke-width="5" stroke-linecap="round" opacity=".55"/></svg>',
@@ -23,6 +23,8 @@
     view: "car",
     car: null,
     category: "All",
+    condition: "All",
+    maxPrice: "",
     search: "",
     partId: null,
     cart: [],                   // [{id, qty}]
@@ -35,6 +37,9 @@
 
   const STEP_OF = { car: 1, parts: 2, detail: 2, cart: 2, checkout: 3, track: 4 };
   const STEP_NAMES = ["Choose your car", "Pick parts", "Check out", "Track the order"];
+
+  const condBadge = (c) => `<span class="badge cond-${c}">${CONDITION_LABELS[c]}</span>`;
+  const otherOptions = (p) => parts.filter((o) => o.oem === p.oem && o.id !== p.id && o.fits.includes(state.car));
 
   const cartCount = () => state.cart.reduce((n, l) => n + l.qty, 0);
   const subtotal = () => state.cart.reduce((s, l) => s + byId(l.id).price * l.qty, 0);
@@ -74,9 +79,9 @@
     return `
       <article class="card">
         <div class="card-img" aria-hidden="true">${ICONS[p.category]}</div>
+        <div>${condBadge(p.condition)}</div>
         <div class="name">${esc(p.name)}</div>
-        <div class="brand-name">${esc(p.brand)}</div>
-        ${p.easyToConfuse ? '<span><span class="badge badge-warn">Shop double-checks this part</span></span>' : ""}
+        <div class="brand-name">${esc(p.brand)} <span class="oem">OEM ${p.oem}</span></div>
         <div class="foot">
           ${p.inStock ? `<span class="price">${formatBD(p.price)}</span>` : '<span class="price out">Out of stock</span>'}
           <button class="btn btn-outline btn-sm" data-detail="${p.id}" aria-label="View details of ${esc(p.name)}, ${esc(p.brand)}">Details</button>
@@ -88,10 +93,13 @@
   function viewParts() {
     const cats = ["All", ...new Set(parts.map((p) => p.category))];
     const q = state.search.trim().toLowerCase();
+    const max = Number(state.maxPrice) || Infinity;
     const list = parts.filter((p) =>
       p.fits.includes(state.car) &&
       (state.category === "All" || p.category === state.category) &&
-      (!q || p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q)));
+      (state.condition === "All" || p.condition === state.condition) &&
+      (!p.inStock ? max === Infinity : p.price <= max) &&
+      (!q || p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.oem.toLowerCase().includes(q)));
     const car = cars.find((c) => c.id === state.car);
     return `
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center;margin-bottom:16px">
@@ -100,9 +108,18 @@
       </div>
       <div class="toolbar">
         <div class="field">
-          <label for="search">Search parts</label>
-          <input id="search" type="search" placeholder="Try “oil filter” or “Bosch”" value="${esc(state.search)}" autocomplete="off" />
+          <label for="search">Search by name or OEM number</label>
+          <input id="search" type="search" placeholder="Try “oil filter” or “SP-1015”" value="${esc(state.search)}" autocomplete="off" />
         </div>
+        <div class="field">
+          <label for="maxprice">Price</label>
+          <select id="maxprice">
+            ${[["", "Any price"], ["5", "Up to 5 BD"], ["10", "Up to 10 BD"], ["25", "Up to 25 BD"], ["50", "Up to 50 BD"]].map(([v, t]) => `<option value="${v}" ${state.maxPrice === v ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+      <div class="chips" role="group" aria-label="Condition">
+        ${["All", "genuine", "aftermarket", "used"].map((c) => `<button class="chip" data-cond="${c}" aria-pressed="${state.condition === c}">${c === "All" ? "Any condition" : CONDITION_LABELS[c]}</button>`).join("")}
       </div>
       <div class="chips" role="group" aria-label="Category">
         ${cats.map((c) => `<button class="chip" data-cat="${c}" aria-pressed="${state.category === c}">${c}</button>`).join("")}
@@ -121,11 +138,12 @@
         <div class="card-img" aria-hidden="true">${ICONS[p.category]}</div>
         <div>
           <h3>${esc(p.name)}</h3>
-          <p class="muted">${esc(p.brand)}, ${p.category}</p>
+          <p class="muted">${esc(p.brand)}, ${p.category}, OEM ${p.oem}</p>
+          <p style="margin-top:10px">${condBadge(p.condition)} <span class="small muted">${CONDITION_HINTS[p.condition]}</span></p>
           <p style="margin-top:12px">${esc(p.description)}</p>
           <div style="margin-top:14px">
             <span class="badge badge-ok">${CHECK.replace("<svg", '<svg width="14" height="14"')} Fits your car</span>
-            ${p.easyToConfuse ? '<span class="badge badge-warn">Easy to confuse: the shop verifies it before dispatch</span>' : ""}
+            <span class="badge badge-info">Delivery in ${ETA_TEXT}</span>
           </div>
           <p style="margin-top:14px;font-weight:650">Fits these cars</p>
           <ul class="fits-list">${fits.map((c) => `<li>${esc(carLabel(c))}</li>`).join("")}</ul>
@@ -133,6 +151,14 @@
             ${p.inStock ? `<span class="price" style="font-size:1.4rem;font-weight:800;color:var(--navy-900)">${formatBD(p.price)}</span>` : '<span class="badge badge-gray">Out of stock</span>'}
             <button class="btn btn-primary" data-add="${p.id}" ${p.inStock ? "" : "disabled"}>${p.inStock ? "Add to cart" : "Out of stock"}</button>
           </div>
+          ${otherOptions(p).length ? `
+          <div class="options">
+            <p style="font-weight:650">Other options for this part (OEM ${p.oem})</p>
+            ${otherOptions(p).map((o) => `<button class="option-row" data-detail="${o.id}">
+              <span>${condBadge(o.condition)} ${esc(o.brand)}</span>
+              <span>${o.inStock ? formatBD(o.price) : "Out of stock"}</span>
+            </button>`).join("")}
+          </div>` : ""}
         </div>
       </div>`;
   }
@@ -158,7 +184,7 @@
         ${state.cart.map((l) => {
           const p = byId(l.id);
           return `<li>
-            <div><div style="font-weight:650">${esc(p.name)}</div><div class="small muted">${esc(p.brand)}, ${formatBD(p.price)} each</div></div>
+            <div><div style="font-weight:650">${esc(p.name)}</div><div class="small muted">${esc(p.brand)}, ${CONDITION_LABELS[p.condition]}, ${formatBD(p.price)} each</div></div>
             <div class="qty" role="group" aria-label="Quantity of ${esc(p.name)}">
               <button data-dec="${p.id}" aria-label="Remove one">−</button><span>${l.qty}</span><button data-inc="${p.id}" aria-label="Add one" ${l.qty >= 10 ? "disabled" : ""}>+</button>
             </div>
@@ -202,6 +228,10 @@
           </div>
           ${fieldHtml("phone", "Phone number", c.phone, { attrs: 'inputmode="tel" autocomplete="off" placeholder="8 digits, e.g. 3XXXXXXX"', help: "+973 is added for you." })}
           <div class="field">
+            <span class="label">Expected delivery</span>
+            <div class="mini-row" style="justify-content:flex-start"><span class="badge badge-info">${ETA_TEXT}</span><span class="small muted">From the moment you place the order.</span></div>
+          </div>
+          <div class="field">
             <span class="label">Payment</span>
             <div class="mini-row" style="justify-content:flex-start"><span class="badge badge-info">Cash on delivery</span><span class="small muted">Check the part at your door, then pay.</span></div>
           </div>
@@ -216,7 +246,7 @@
         </form>
         <aside class="summary" aria-label="Order summary">
           <h4 style="margin-bottom:10px">Order summary</h4>
-          <ul style="margin:0;padding-left:18px;display:grid;gap:6px">${state.cart.map((l) => `<li>${l.qty} × ${esc(byId(l.id).name)} <span class="muted">(${esc(byId(l.id).brand)})</span></li>`).join("")}</ul>
+          <ul style="margin:0;padding-left:18px;display:grid;gap:6px">${state.cart.map((l) => `<li>${l.qty} × ${esc(byId(l.id).name)} <span class="muted">(${esc(byId(l.id).brand)}, ${CONDITION_LABELS[byId(l.id).condition]})</span></li>`).join("")}</ul>
           ${totalsHtml()}
         </aside>
       </div>`;
@@ -224,9 +254,9 @@
 
   /* ---------- Order tracking ---------- */
   const STATUSES = [
-    ["confirmed", "Order confirmed", "Your parts are in stock, so the order is confirmed straight away."],
-    ["packing", "Being packed", "The shops are preparing your parts."],
-    ["assigned", "Driver on the way to the shops", "A SmartParts driver has taken your order."],
+    ["pending", "Order placed", `Expected delivery in ${ETA_TEXT}.`],
+    ["assigned", "Driver on the way to the shops", "A delivery partner driver took your order."],
+    ["ready", "Parts checked and ready", "The shops checked every part and packed it."],
     ["picked_up", "Picked up", "The driver has every part and is heading to you."],
     ["delivered", "Delivered", "You checked the parts and paid in cash."],
   ];
@@ -236,17 +266,13 @@
     order.items.forEach((it) => { (byShop[it.shopId] ||= []).push(it); });
     const shopIds = Object.keys(byShop);
     const ev = [];
-    ev.push({ status: 0, who: "System", text: `Order ${order.number} placed and confirmed at once, because every part is in stock. Each part goes to the cheapest shop that has it: ${shopIds.length} shop${shopIds.length > 1 ? "s" : ""} in this order.` });
-    shopIds.forEach((s) => ev.push({ status: 1, who: `${shops[s].name}, ${shops[s].area}`, text: `Real-time alert: ${byShop[s].length} item${byShop[s].length > 1 ? "s" : ""} to pack. The shop sees only its own items, not the customer's details.` }));
-    shopIds.forEach((s) => {
-      const tricky = byShop[s].filter((it) => byId(it.id).easyToConfuse);
-      const extra = tricky.length ? ` ${tricky.map((it) => byId(it.id).name).join(", ")} is easy to confuse, so the shop verified it first.` : "";
-      ev.push({ status: 1, who: `${shops[s].name}, ${shops[s].area}`, text: `Packed and marked ready.${extra}` });
-    });
-    ev.push({ status: 2, who: "Driver app", text: "A driver took the order. Only now does the driver see the delivery address and phone number." });
-    ev.push({ status: 3, who: "Driver app", text: `Collected everything from ${shopIds.map((s) => shops[s].area).join(" and ")}.` });
-    ev.push({ status: 4, who: "Driver app", text: `Delivered. The customer checked the parts and paid ${formatBD(order.total)} in cash.` });
-    ev.push({ status: 4, who: "Admin panel", text: "The cash is tracked until the driver hands it to the team. Each shop is paid weekly." });
+    ev.push({ status: 0, who: "System", text: `Order ${order.number} placed. The stock is reserved, and each part goes to the cheapest shop that has that exact option: ${shopIds.length} shop${shopIds.length > 1 ? "s" : ""} in this order. The order goes straight to the drivers.` });
+    shopIds.forEach((s) => ev.push({ status: 0, who: `${shops[s].name}, ${shops[s].area}`, text: `Real-time alert: ${byShop[s].length} item${byShop[s].length > 1 ? "s" : ""} to check and pack within 30 minutes. The shop sees only its own items, not the customer's details.` }));
+    ev.push({ status: 1, who: "Delivery partner", text: "A driver took the order right away and is heading to the shops while they prepare. Only now does the driver see the delivery address." });
+    shopIds.forEach((s, i) => ev.push({ status: i === shopIds.length - 1 ? 2 : 1, who: `${shops[s].name}, ${shops[s].area}`, text: `Checked every part (right part, right condition) and marked it ready: ${byShop[s].map((it) => byId(it.id).name).join(", ")}.` }));
+    ev.push({ status: 3, who: "Delivery partner", text: `Collected everything from ${shopIds.map((s) => shops[s].area).join(" and ")}. "Picked up" only unlocks when every part is ready.` });
+    ev.push({ status: 4, who: "Delivery partner", text: `Delivered. The customer checked the parts and paid ${formatBD(order.total)} in cash.` });
+    ev.push({ status: 4, who: "Admin panel", text: "The cash is tracked until it reaches the team. Each shop is paid weekly, and the delivery partner per delivery." });
     return ev;
   }
 
@@ -273,7 +299,7 @@
         </div>
         <div class="behind">
           <h4>Behind the scenes</h4>
-          <p class="sub">What the shops, the driver and the admin see. The shops are fictional demo shops.</p>
+          <p class="sub">What the shops, the delivery partner and the admin see. The shops are fictional demo shops.</p>
           <ul class="log">${shown.map((e) => `<li><span class="who">${esc(e.who)}</span>${esc(e.text)}</li>`).join("")}</ul>
         </div>
       </div>
@@ -326,7 +352,7 @@
     root.querySelector("#car-form").addEventListener("submit", (e) => {
       e.preventDefault();
       if (!gen.value) return;
-      state.car = gen.value; state.category = "All"; state.search = "";
+      state.car = gen.value; state.category = "All"; state.condition = "All"; state.maxPrice = ""; state.search = "";
       state.cart = state.cart.filter((l) => byId(l.id).fits.includes(state.car));
       go("parts");
     });
@@ -366,8 +392,9 @@
   root.addEventListener("click", (e) => {
     const t = e.target.closest("button");
     if (!t) return;
-    if (t.dataset.quick) { state.car = t.dataset.quick; state.category = "All"; state.search = ""; go("parts"); }
+    if (t.dataset.quick) { state.car = t.dataset.quick; state.category = "All"; state.condition = "All"; state.maxPrice = ""; state.search = ""; go("parts"); }
     else if (t.dataset.go) go(t.dataset.go);
+    else if (t.dataset.cond) { state.condition = t.dataset.cond; render(false); root.querySelector(`[data-cond="${t.dataset.cond}"]`).focus(); }
     else if (t.dataset.cat) { state.category = t.dataset.cat; render(false); root.querySelector(`[data-cat="${t.dataset.cat}"]`).focus(); }
     else if (t.dataset.detail) { state.partId = t.dataset.detail; go("detail"); }
     else if (t.dataset.add) {
@@ -389,6 +416,10 @@
       else { state.autoplay = setInterval(nextStage, 1600); render(false); }
     }
     else if (t.hasAttribute("data-restart")) { stopAuto(); state.order = null; state.car = null; go("car"); }
+  });
+
+  root.addEventListener("change", (e) => {
+    if (e.target.id === "maxprice") { state.maxPrice = e.target.value; render(false); root.querySelector("#maxprice").focus(); }
   });
 
   root.addEventListener("input", (e) => {

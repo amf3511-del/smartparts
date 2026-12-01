@@ -603,3 +603,16 @@ h2 { font-size: clamp(1.9rem, 3.8vw, 3rem); }
 .contact-meta .big:hover { color: var(--orange-700); }
 .contact-meta .big-text { font-weight: 650; font-size: 1.2rem; color: var(--navy-900); }
 @media (max-width: 900px) { .contact-cards { grid-template-columns: 1fr; } }
+
+/* Part condition badges (same colours as the app) */
+.cond-genuine { background: var(--navy-100); color: var(--navy-800); }
+.cond-aftermarket { background: #E2E8F0; color: #1F2937; }
+.cond-used { background: var(--warn-bg); color: #92400E; }
+.oem { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.options { margin-top: 24px; display: grid; gap: 8px; max-width: 460px; }
+.option-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; font: inherit; text-align: left; background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.option-row:hover { border-color: var(--navy-800); }
+.toolbar { grid-template-columns: 1fr 200px; }
+@media (max-width: 600px) { .toolbar { grid-template-columns: 1fr; } }
+
+.ui-cond { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
